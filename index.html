@@ -36,7 +36,43 @@
                 </a>
             </div>
         </div>
-        
+        <script>
+            const originalFetch = window.fetch.bind(window);
+            window.fetch = async (...args) => {
+              const res = await originalFetch(...args);
+              const url = String(args[0]?.url || args[0]);
+              if (!res.ok) {
+                console.error('[L2D] Failed:', res.status, url);
+                return res;
+              }
+            
+              if (url.endsWith('.moc3')) {
+                const bytes = new Uint8Array(await res.clone().arrayBuffer());
+                console.log('[L2D] model version:', bytes[4], '| newest supported:',
+                  window.Live2DCubismCore?.Version.csmGetLatestMocVersion(), url);
+              }
+            
+              if (url.endsWith('.motion3.json')) {
+                const motion = await res.json();
+                let segments = 0, points = 0;
+                for (const curve of motion.Curves) {
+                  const s = curve.Segments;
+                  points++;
+                  for (let i = 2; i < s.length;) {
+                    const bezier = s[i] === 1;
+                    points += bezier ? 3 : 1;
+                    i += bezier ? 7 : 3;
+                    segments++;
+                  }
+                }
+                motion.Meta.CurveCount = motion.Curves.length;
+                motion.Meta.TotalSegmentCount = segments;
+                motion.Meta.TotalPointCount = points;
+                return new Response(JSON.stringify(motion));
+              }
+              return res;
+            };
+            </script>
         <script src="live2d_bundle.js"></script>
         <script src="live2d_configuration.js"></script>
     </body>
